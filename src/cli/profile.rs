@@ -142,7 +142,7 @@ fn detect_project_draft(project_root: Option<&str>) -> (Value, Option<String>) {
 
 fn pending_items(profile: &config::Profile) -> Vec<String> {
     let mut pending = Vec::new();
-    if profile.key_path.is_none() {
+    if profile.auth == "password" {
         pending
             .push("SSH：后续命令加 --ssh-password <明文>（不落盘；可写在项目 AGENTS.md）".into());
     }
@@ -209,10 +209,10 @@ fn do_init(
     };
     channel.close();
 
-    let auth = if password.is_some() {
-        "password"
-    } else if key.is_some() {
+    let auth = if key.is_some() {
         "key"
+    } else if password.is_some() {
+        "password"
     } else {
         "agent"
     };
@@ -232,16 +232,18 @@ fn do_init(
         os: os_type.clone(),
         auth: auth.to_string(),
         key_path: key.map(str::to_string),
-        // 密码不当次写入 config.yaml；后续命令用全局 --ssh-password
-        password: None,
         wt_home: wt_home_found.clone(),
         windchill_version: windchill_version.clone(),
         protected,
-        helper: helper_status.clone(),
         ..Default::default()
     };
     if let Some(db) = info.get("db").filter(|d| !d.is_null()) {
         profile.db = db.clone();
+        if let Some(fields) = profile.db.as_object_mut() {
+            // JDBC 驱动仅用于探测，Rust 按数据库类型选驱动。
+            fields.remove("driver");
+            fields.retain(|_, v| !v.is_null());
+        }
     }
 
     let mut warnings: Vec<String> = info["warnings"]
@@ -397,14 +399,11 @@ impl ProfileCmd {
                     key_path: key.clone(),
                     clear_key: *clear_key,
                     protected: *protected,
-                    ssh_password: None,
                     db_type: db_type.clone(),
                     db_url: db_url.clone(),
                     db_user: db_user.clone(),
-                    db_password: None,
                     db_oracle_lib_dir: db_oracle_lib_dir.clone(),
                     rest_base_url: rest_base_url.clone(),
-                    rest_password: None,
                 };
                 config::set_profile(opts).map(|v| crate::cli::Outcome::Emit(v, *pretty))
             }

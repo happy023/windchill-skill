@@ -57,7 +57,7 @@ CLI 以单个可执行文件分发，Oracle 另需客户端库。把 `target/rel
 （与数据库版本匹配），把目录加入 `PATH`（Windows）或 `LD_LIBRARY_PATH`（Linux），
 或设环境变量 `WC_ORACLE_LIB_DIR`。
 
-配置文件 `config.yaml`（已加入 `.gitignore`）放在运行 `wc` 的当前目录；可用环境变量 `WC_CONFIG` 覆盖路径。格式与 Python 版完全兼容，`wc init` 自动生成。
+`wc init` 默认生成 `~/.windchill-skill/config.yaml`。用 `wc profile path` 查看实际位置，或用 `WC_CONFIG` 指定路径。手写时参考[配置示例](config.example.yaml)，需要数据库、REST 或调试时再添加[可选配置](docs/config.md)。
 
 ## 常用命令
 
@@ -111,10 +111,7 @@ java -cp target/json-test ext.wccli.WcJsonTest
 ## 与 Python 版的差异
 
 - DB 驱动为编译期 feature（Python 是 pip extras）；Oracle 仅 thick 模式（需 Instant Client），Python 版另有 thin 模式
-- 配置文件缺省从**当前目录**读取（Python 版从源码树根）；`WC_CONFIG` 覆盖行为一致
-- `wc model` 保留命令面，运行时提示需独立工具 wind-modeling（Python 版 import 可选包实现）
-
-密码配置方式见 [config.example.yaml](config.example.yaml)。
+- 配置文件缺省从**用户目录下的 .windchill-skill**读取（Python 版从源码树根）；`WC_CONFIG` 覆盖行为一致
 
 ## 配套 agent skill（skills/，两个独立 skill）
 
@@ -132,7 +129,6 @@ java -cp target/json-test ext.wccli.WcJsonTest
 - [docs/design.md](docs/design.md) — 设计方案
 - [docs/deployment.md](docs/deployment.md) — 部署架构（本地 vs 服务器分工、离线环境核对）
 - [docs/developer-guide.md](docs/developer-guide.md) — 开发者指南（读源码 / 加命令）
-- [docs/wc-model.md](docs/wc-model.md) — `wc model` 远程建模说明
 - [docs/knowledge/](docs/knowledge/) — Windchill 平台知识速查（数据表、IBA 查询、开发约束等）
 - [docs/windchill-object-relation-db.md](docs/windchill-object-relation-db.md) — `wc relation pull` 设计依据（对象关系 + 属性↔列词典）；拉取产物可落 `docs/relation/`
 - `materials/` — 人工素材库（**本地目录，不入库**：项目档案、运维长文、排障个案；给人用，不进 skill）

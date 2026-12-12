@@ -7,7 +7,7 @@
 
 | 命令 | 后台操作 | 验证点 |
 |------|----------|--------|
-| `wc init <host>` | SSH 到服务器，自动探测 OS → WT_HOME → Windchill 版本 → `db/db.properties`，部署 Java helper 源码并远程编译，最后把结果写入本地 `config.yaml` 生成 profile。可用 `--project-root <目录>`（或当前目录有构建文件时自动）顺带生成 `project` 段与 `commands.build`；探测不到的项（`admin_user`/`debug`/`modeling`）留空模板并在输出 `pending` 列出 | 结束后 `wc profile show` 能看到 wt_home / 版本 / db 信息；`project` 段已生成或待手动补 |
+| `wc init <host>` | SSH 到服务器，自动探测 OS → WT_HOME → Windchill 版本 → `db/db.properties`，部署 Java helper 源码并远程编译，最后把结果写入本地 `config.yaml` 生成 profile。可用 `--project-root <目录>`顺带生成 `project` 段与 `commands.build`；未配置的可选项省略，按需参考[配置说明](config.md) | 结束后 `wc profile show` 能看到 wt_home / 版本 / db 信息；`project` 段已生成或待手动补 |
 | `wc profile add <host>` | 手工新增 profile（跳过探测，仅写 `config.yaml`） | `wc profile list` 中出现 |
 | `wc profile list` | 纯本地读 `config.yaml`，列出所有 profile | — |
 | `wc profile use <name>` | 纯本地，切换 `config.yaml` 的 `current` 字段 | 后续命令默认用该 profile |
@@ -39,8 +39,6 @@
 | `wc type data <类名>` | 经 helper 自动定位表名后 JDBC 查询模型数据。`--where` SQL 条件、`--limit` 行数（默认 50） | `rows` 列表，BLOB 标记为 [BLOB] |
 | `wc type attr-add <类型> <属性> -t <类型> -d <名称>` | 构造最小化 LoadFileSet XML，上传并执行 `windchill wt.load.LoadFileSet` 增量添加属性。`--iba/--hard` 控制软/硬属性，`--admin-user` 指定管理员（默认 profile.admin_user），管理员密码用 `--password` 向用户索要后传入。`-d` 为类型属性显示名；IBA 全局可重用属性自动加 `(逻辑名)` | 导入成功/失败，exitCode + stdout/stderr |
 | `wc type attr-add-api <类型> <属性> -t <类型> -d <名称>` | 经 helper 在 MethodServer 内调 LWC API（IBA 池 + `TypeDefinitionManager.updateTypeDef`）。与 `attr-add` **独立**，失败不回退。显示名拆分同上。**默认单值属性**，`--multi-value` 切换为多值（可存多个值）。开发细节与踩坑见 [type-attr-add-api.md](./type-attr-add-api.md) | `ok: true`，`displayName` 为类型侧，`ibaDisplayName` 为全局侧，`multiValue` 为单/多值，`method` 为 TypeDefinitionLoader / TypeDefinitionManager |
-| `wc model show` | 显示 config.yaml 顶层 ``modeling`` 环境（与日常 profile 分离；密码打码） | — |
-| `wc model prepare\|upload\|generate\|collect\|run` | 可选依赖 [wind-modeling](https://gitee.com/happy0232/wind-modeling)：用 **modeling 段明文账号** SSH 调远端建模（`-c` 指定类）。需 `pip install 'windchill-cli[modeling]'` | `ok: true` |
 | `wc logs tail <component>` | 远程读组件日志末尾（methodserver/background/servermanager/tomcat），支持 `--grep` 远端过滤 | 返回日志行 |
 | `wc logs search <pattern> [component...]` | 跨组件搜索：远端 `grep -E` / PowerShell `Select-String` 只回读末尾 `--window-bytes`（默认 1MB）并保留最后 `--lines` 条命中，`--since` 再按行首时间戳卡时间窗（`now-30m` / `2026-10-17 10:00`）。`--context N` 带回每条命中后续的堆栈行，`--ignore-case` 忽略大小写，`--drop-untimestamped` 丢弃无时间戳的行（默认保留，堆栈续行没有时间戳），`--fail-on-empty` 让无命中时退出码为 1。显式指定但解析不到的组件报错，缺省轮到的组件只记 `skipped` | `matches.<组件>.lines` + `total`；无命中时 `hint` 提示放宽 `--since` 或增大 `--window-bytes` |
 | `wc logs download [component...]` | SFTP 下载组件最近日志到本地（methodserver/background 智能匹配最新 log4j 文件），缺省下载全部预设组件，可 `--tail N` 只取末尾 N 行、`--previous` 取上一次进程日志、`-o` 指定目录（默认 `./wc-logs/<profile>`）。只读操作无需 `--yes` | `files` 清单（远端路径 + 本地路径 + 大小 + 修改时间），本地路径可直接在 IDE 打开 |
@@ -102,7 +100,7 @@ IIS/Apache 实际监听 80。端口不对时 `wc rest ping` 会直接报"连接�
 返回 502，掩盖真实的 connection refused），以及 `Authorization` 头会被代理看到，等于把 Basic
 凭据交出去。确实需要经过代理时才显式打开。
 
-REST 密码写入 profile.rest.password（`wc profile set --rest-password`，向用户索要）。
+需要认证时，在本地配置中填写 `rest.password`，详见[可选配置](config.md)。
 
 | 命令 | 后台操作 | 验证点 |
 |------|----------|--------|

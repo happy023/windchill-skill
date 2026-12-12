@@ -25,7 +25,6 @@ pub fn show(profile_name: Option<&str>) -> WcResult<Value> {
             "project".into(),
             json!({
                 "root": pc.root(),
-                "restart": pc.restart(),
                 "artifacts": pc.artifacts().iter()
                     .map(|a| json!({"src": a.src, "target": a.target}))
                     .collect::<Vec<_>>(),
@@ -142,7 +141,6 @@ pub fn init(root: Option<&str>, profile_name: Option<&str>, set_current: bool) -
         "artifacts": pc.artifacts().iter()
             .map(|a| json!({"src": a.src, "target": a.target}))
             .collect::<Vec<_>>(),
-        "restart": pc.restart(),
         "verify_steps": pc.verify_steps().iter().map(|v| v.kind.clone()).collect::<Vec<_>>(),
     }))
 }

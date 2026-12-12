@@ -830,7 +830,7 @@ pub(crate) fn request_inner(
         }
         if password.is_none() {
             return Err(RestError(format!(
-                "取不到 profile [{}] 的 REST 密码：请向用户索要后执行 `wc profile set --rest-password <明文>`（用户 {}）",
+                "取不到 profile [{}] 的 REST 密码：请在本地 config.yaml 中填写 rest.password（用户 {}）",
                 profile.name, target.user
             )));
         }
@@ -950,8 +950,12 @@ pub fn ping(transport: &dyn HttpTransport, profile: &Profile) -> Result<Value, R
         out.insert(
             "hint".into(),
             json!(format!(
-                "取不到 REST 密码：请向用户索要后执行 `wc profile set --rest-password <明文>`（用户 {}）",
-                if target.user.is_empty() { "<user>" } else { &target.user }
+                "取不到 REST 密码：请在本地 config.yaml 中填写 rest.password（用户 {}）",
+                if target.user.is_empty() {
+                    "<user>"
+                } else {
+                    &target.user
+                }
             )),
         );
         return Ok(Value::Object(out));

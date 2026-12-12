@@ -136,16 +136,6 @@ impl ProjectConfig<'_> {
         str_or_empty(self.0.get("codebase_jar"))
     }
 
-    /// 重启粒度：none / methodserver / full。
-    pub fn restart(&self) -> String {
-        let val = str_or_empty(self.0.get("restart")).to_lowercase();
-        if matches!(val.as_str(), "none" | "methodserver" | "full") {
-            val
-        } else {
-            "methodserver".to_string()
-        }
-    }
-
     /// 产物映射列表。
     pub fn artifacts(&self) -> Vec<ArtifactMapping> {
         self.0
@@ -246,12 +236,6 @@ pub fn validate_project(data: &Value) -> Vec<String> {
             }
         }
     }
-    let restart = str_or_empty(data.get("restart")).to_lowercase();
-    if !restart.is_empty() && !matches!(restart.as_str(), "none" | "methodserver" | "full") {
-        errors.push(format!(
-            "project.restart 无效: {restart}，可选 {{none, methodserver, full}}"
-        ));
-    }
     if let Some(items) = data.get("verify").and_then(Value::as_array) {
         for (i, v) in items.iter().enumerate() {
             if !v.is_object() {
@@ -326,7 +310,6 @@ pub fn detect_build_files(root: &str) -> Value {
         draft.insert("artifacts".into(), Value::Array(artifacts));
     }
 
-    draft.insert("restart".into(), json!("methodserver"));
     draft.insert(
         "verify".into(),
         json!([
@@ -386,12 +369,9 @@ pub struct Profile {
     pub os: String,   // linux / windows
     pub auth: String, // key / password / agent
     pub key_path: Option<String>,
-    /// SSH 密码（本地测试明文；由用户提供后写入，CLI 不另存）
-    pub password: Option<String>,
     pub wt_home: String,
     pub windchill_version: String,
     pub protected: bool,
-    pub helper: String,        // not_deployed / current
     pub deploy_dir: String,    // 相对 WT_HOME 的部署根
     pub java_encoding: String, // Java 源文件编码（项目约定 GBK）
     pub admin_user: String,    // 站点管理员用户名
@@ -412,11 +392,9 @@ impl Default for Profile {
             os: String::new(),
             auth: "agent".to_string(),
             key_path: None,
-            password: None,
             wt_home: String::new(),
             windchill_version: String::new(),
             protected: false,
-            helper: "not_deployed".to_string(),
             deploy_dir: "deploy".to_string(),
             java_encoding: "gbk".to_string(),
             admin_user: String::new(),
@@ -452,14 +430,18 @@ impl Profile {
         if let Some(v) = get("os").and_then(Value::as_str) {
             p.os = v.to_string();
         }
-        if let Some(v) = get("auth").and_then(Value::as_str) {
-            p.auth = v.to_string();
-        }
-        p.key_path = get("key_path").and_then(Value::as_str).map(str::to_string);
-        p.password = get("password")
+        p.key_path = get("key_path")
             .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned);
+        p.auth = if p.key_path.is_some() {
+            "key"
+        } else if get("auth").and_then(Value::as_str) == Some("password") {
+            "password"
+        } else {
+            "agent"
+        }
+        .into();
         if let Some(v) = get("wt_home").and_then(Value::as_str) {
             p.wt_home = v.to_string();
         }
@@ -468,9 +450,6 @@ impl Profile {
         }
         if let Some(v) = get("protected").and_then(Value::as_bool) {
             p.protected = v;
-        }
-        if let Some(v) = get("helper").and_then(Value::as_str) {
-            p.helper = v.to_string();
         }
         if let Some(v) = get("deploy_dir").and_then(Value::as_str) {
             p.deploy_dir = v.to_string();
@@ -492,6 +471,9 @@ impl Profile {
                 p.set_passthrough(field, v.clone());
             }
         }
+        if let Some(project) = p.project.as_object_mut() {
+            project.remove("restart");
+        }
         p
     }
 
@@ -508,8 +490,8 @@ impl Profile {
         }
     }
 
-    /// 序列化为存储 dict（不含 name；键序对齐 Python dataclass 声明序）。
-    pub fn to_value(&self) -> Value {
+    /// 展示生效值，包括有实际作用的默认设置。
+    fn effective_values(&self) -> Value {
         json!({
             "host": self.host,
             "user": self.user,
@@ -517,11 +499,9 @@ impl Profile {
             "os": self.os,
             "auth": self.auth,
             "key_path": self.key_path,
-            // 故意不序列化 password：账号密码不落盘
             "wt_home": self.wt_home,
             "windchill_version": self.windchill_version,
             "protected": self.protected,
-            "helper": self.helper,
             "deploy_dir": self.deploy_dir,
             "java_encoding": self.java_encoding,
             "admin_user": self.admin_user,
@@ -531,6 +511,30 @@ impl Profile {
             "debug": self.debug,
             "rest": self.rest,
         })
+    }
+
+    pub fn to_value(&self) -> Value {
+        let mut data = self.effective_values();
+        if let Some(fields) = data.as_object_mut() {
+            fields.retain(|key, value| match key.as_str() {
+                "key_path" => !value.is_null(),
+                "windchill_version" | "admin_user" => !blank(value),
+                "db" | "commands" | "project" | "debug" | "rest" => {
+                    !value.as_object().is_some_and(Map::is_empty)
+                }
+                _ => true,
+            });
+            if let Some(project) = fields.get_mut("project").and_then(Value::as_object_mut) {
+                // 旧版 init 会把同一份构建命令同时写到两处。
+                if project.get("commands") == Some(&self.commands) {
+                    project.remove("commands");
+                }
+                if project.is_empty() {
+                    fields.remove("project");
+                }
+            }
+        }
+        data
     }
 
     pub fn project(&self) -> ProjectConfig<'_> {
@@ -613,19 +617,15 @@ pub struct ProfileSetOpts {
     pub key_path: Option<String>,
     pub clear_key: bool,
     pub protected: Option<bool>,
-    pub ssh_password: Option<String>,
     pub db_type: Option<String>,
     pub db_url: Option<String>,
     pub db_user: Option<String>,
-    pub db_password: Option<String>,
     pub db_oracle_lib_dir: Option<String>,
     /// `Some`：写入 `rest.base_url`（空串则清除该键）；`None`：不动 rest。
     pub rest_base_url: Option<String>,
-    /// REST 密码明文写入 `rest.password`。
-    pub rest_password: Option<String>,
 }
 
-/// 局部改 profile；SSH/DB 密码写本地 profile 明文（由用户提供）。
+/// 局部更新连接参数，不接收密码。
 pub fn set_profile(opts: ProfileSetOpts) -> WcResult<Value> {
     let mut profile = get_profile(opts.name.as_deref())?;
     let name = profile.name.clone();
@@ -694,8 +694,6 @@ pub fn set_profile(opts: ProfileSetOpts) -> WcResult<Value> {
     {
         db.insert("user".into(), json!(u));
     }
-    // 不写入 db.password / rest.password / SSH password（账号密码不落盘）
-    let _ = (&opts.db_password, &opts.ssh_password, &opts.rest_password);
     if let Some(d) = opts
         .db_oracle_lib_dir
         .map(|s| s.trim().to_string())
@@ -731,7 +729,7 @@ pub fn set_profile(opts: ProfileSetOpts) -> WcResult<Value> {
 pub fn profile_public_view(profile: &Profile) -> Value {
     let mut data = Map::new();
     data.insert("name".into(), json!(profile.name));
-    if let Value::Object(rest) = profile.to_value() {
+    if let Value::Object(rest) = profile.effective_values() {
         data.extend(rest);
     }
     data.insert("password".into(), Value::Null);
@@ -754,6 +752,7 @@ pub fn profile_public_view(profile: &Profile) -> Value {
         if let Some(pw) = rest.get("password").and_then(Value::as_str) {
             has_rest_password = !pw.is_empty();
         }
+        rest.remove("client_secret");
         rest.insert("password".into(), Value::Null);
         rest.insert("has_password".into(), json!(has_rest_password));
     }
@@ -774,102 +773,6 @@ pub fn use_profile(name: &str) -> WcResult<()> {
     cfg["current"] = json!(name);
     save_config(&cfg)?;
     Ok(())
-}
-
-/// 独立建模环境（与日常 profile 分离；密码明文写在 config.yaml，本地测试用）。
-#[derive(Debug, Clone)]
-pub struct ModelingEnv {
-    pub host: String,
-    pub user: String,
-    pub password: String,
-    pub wt_home: String,
-    pub port: i64,
-    pub timeout: i64,
-    pub local_root: String,
-    pub local_base: String,
-    pub os: String, // linux / windows；留空 = 连接后自动探测
-}
-
-impl ModelingEnv {
-    pub fn to_value(&self) -> Value {
-        json!({
-            "host": self.host,
-            "user": self.user,
-            "password": self.password,
-            "wt_home": self.wt_home,
-            "port": self.port,
-            "timeout": self.timeout,
-            "local_root": self.local_root,
-            "local_base": self.local_base,
-            "os": self.os,
-        })
-    }
-}
-
-/// 读取 config.yaml 顶层 modeling 段；缺失或不全则报错。
-pub fn get_modeling_env() -> WcResult<ModelingEnv> {
-    let cfg = load_config()?;
-    let raw = cfg.get("modeling").cloned().unwrap_or(Value::Null);
-    if !raw.is_object() {
-        return Err(WcError::msg(
-            "未配置 modeling 环境。请在 config.yaml 增加 modeling 段（明文密码即可），例如:\n\
-             modeling:\n\
-             \x20 host: 192.0.2.10\n\
-             \x20 user: modeler\n\
-             \x20 password: change-me\n\
-             \x20 port: 22\n\
-             \x20 wt_home: /ptc/Windchill\n\
-             \x20 local_root: ../model\n\
-             \x20 local_base: ../dist",
-        ));
-    }
-    let missing: Vec<&str> = ["host", "user", "password", "wt_home"]
-        .into_iter()
-        .filter(|k| str_or_empty(raw.get(k)).is_empty())
-        .collect();
-    if !missing.is_empty() {
-        return Err(WcError::msg(format!(
-            "modeling 段缺少必填字段: {}",
-            missing.join(", ")
-        )));
-    }
-    let int_of = |key: &str, default: i64| {
-        raw.get(key)
-            .and_then(|v| {
-                v.as_i64()
-                    .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
-            })
-            .unwrap_or(default)
-    };
-    Ok(ModelingEnv {
-        host: str_or_empty(raw.get("host")),
-        user: str_or_empty(raw.get("user")),
-        password: str_or_empty(raw.get("password")),
-        wt_home: str_or_empty(raw.get("wt_home")),
-        port: int_of("port", 22),
-        timeout: int_of("timeout", 60),
-        local_root: raw
-            .get("local_root")
-            .and_then(Value::as_str)
-            .unwrap_or("../model")
-            .to_string(),
-        local_base: raw
-            .get("local_base")
-            .and_then(Value::as_str)
-            .unwrap_or("../dist")
-            .to_string(),
-        os: str_or_empty(raw.get("os")),
-    })
-}
-
-/// 写入 / 覆盖 config.yaml 的 modeling 段。
-pub fn save_modeling_env(env: &ModelingEnv) -> WcResult<PathBuf> {
-    let mut cfg = load_config()?;
-    if !cfg.is_object() {
-        return Err(WcError::msg("配置文件结构异常：顶层不是对象"));
-    }
-    cfg["modeling"] = env.to_value();
-    save_config(&cfg)
 }
 
 #[cfg(test)]
@@ -909,6 +812,67 @@ mod tests {
     }
 
     #[test]
+    fn example_matches_saved_defaults() {
+        let sample: Value = serde_yaml::from_str(include_str!("../config.example.yaml")).unwrap();
+        let data = &sample["profiles"]["dev"];
+        let profile = Profile::from_value("dev", data);
+        assert_eq!(&profile.to_value(), data);
+        let minimal = json!({"host":profile.host,"user":profile.user,"os":profile.os,"wt_home":profile.wt_home});
+        assert_eq!(&Profile::from_value("dev", &minimal).to_value(), data);
+        assert_eq!(data["deploy_dir"], "deploy");
+        assert_eq!(data["java_encoding"], "gbk");
+        assert_eq!(data["port"], 22);
+        assert_eq!(data["protected"], false);
+        assert_eq!(data["auth"], "agent");
+        assert_eq!(profile.port, 22);
+        assert!(!profile.protected);
+    }
+
+    #[test]
+    fn profile_show_hides_oauth_secret_without_changing_storage() {
+        let profile = Profile::from_value(
+            "dev",
+            &json!({"rest":{"auth":"oauth2","client_secret":"secret"}}),
+        );
+        assert!(
+            profile_public_view(&profile)["rest"]
+                .get("client_secret")
+                .is_none()
+        );
+        assert_eq!(profile.to_value()["rest"]["client_secret"], "secret");
+    }
+
+    #[test]
+    fn compact_profile_preserves_auth_protection_and_overrides() {
+        let legacy = json!({
+            "auth":"password", "key_path":null, "helper":"current",
+            "port":2222, "protected":true, "deploy_dir":"custom", "java_encoding":"utf-8",
+            "commands":{"build":"ant"}, "project":{"root":"x","restart":"none","commands":{"build":"ant"}},
+            "rest":{"auth":"basic"}, "db":{"user":"dev"}
+        });
+        let p = Profile::from_value("dev", &legacy);
+        let stored = p.to_value();
+        for key in [
+            "auth",
+            "protected",
+            "port",
+            "deploy_dir",
+            "java_encoding",
+            "commands",
+            "rest",
+            "db",
+        ] {
+            assert_eq!(stored[key], legacy[key]);
+        }
+        assert_eq!(stored["project"], json!({"root":"x"}));
+        assert!(stored.get("helper").is_none());
+        assert!(stored.get("key_path").is_none());
+        let key = sample_profile("dev").to_value();
+        assert_eq!(key["auth"], "key");
+        assert_eq!(Profile::from_value("dev", &key).auth, "key");
+    }
+
+    #[test]
     fn save_and_load_roundtrip() {
         with_cfg(|path| {
             upsert_profile(&sample_profile("dev"), true).unwrap();
@@ -932,7 +896,6 @@ mod tests {
                 name: Some("dev".into()),
                 wt_home: Some(r"C:\ptc\Windchill".into()),
                 db_user: Some("pdm".into()),
-                db_password: Some("secret".into()),
                 db_url: Some("jdbc:oracle:thin:@//h:1521/wind".into()),
                 ..Default::default()
             })
@@ -1066,12 +1029,10 @@ mod tests {
         let data = json!({
             "root": ".",
             "artifacts": [{"src": "build/classes", "target": "codebase"}],
-            "restart": "full",
             "verify": [{"type": "status"}, {"type": "log", "grep": "ERROR"}],
         });
         let view = ProjectConfig(&data);
         assert_eq!(view.root(), ".");
-        assert_eq!(view.restart(), "full");
         assert_eq!(view.artifacts().len(), 1);
         assert_eq!(view.artifacts()[0].target, "codebase");
         let steps = view.verify_steps();
@@ -1106,22 +1067,6 @@ mod tests {
         assert_eq!(servers[0].name, "methodserver");
         assert_eq!(servers[0].host, "localhost"); // 缺省
         assert_eq!(servers[0].port, 9000);
-    }
-
-    #[test]
-    fn modeling_env_validation() {
-        with_cfg(|path| {
-            assert!(get_modeling_env().is_err());
-            std::fs::write(
-                path,
-                "modeling:\n  host: h\n  user: u\n  password: p\n  wt_home: /ptc\n",
-            )
-            .unwrap();
-            let env = get_modeling_env().unwrap();
-            assert_eq!(env.host, "h");
-            assert_eq!(env.port, 22); // 缺省
-            assert_eq!(env.local_root, "../model"); // 缺省
-        });
     }
 }
 

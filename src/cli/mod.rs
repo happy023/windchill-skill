@@ -14,7 +14,6 @@ pub mod diag;
 pub mod download;
 pub mod fs_cmd;
 pub mod logs;
-pub mod model;
 pub mod profile;
 pub mod relation_cmd;
 pub mod rest_cmd;

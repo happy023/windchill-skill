@@ -135,7 +135,7 @@ NmAction action = NmActionServiceHelper.service.getAction("<菜单类型>", "<�
 |---|---|---|
 | 编译/复制代码到 codebase | `ant dev` | `wc build` |
 | 修改了 rb 资源文件（如 RoleRB.rbInfo） | `ant rb i_MakeJar` | — |
-| 修改了拉模配置文件 | `ant model` | `wc model` |
+| 修改了拉模配置文件 | `ant model` | — |
 | 修改了 xconf 配置文件 | `ant xconf` | `wc config` |
 | 查看枚举 | `enumCustomize` | — |
 | 查找类加载来源（重复/冲突） | `windchill wt.util.jmx.Which <类相对路径>` 例：`wt.util.jmx.Which org/apache/poi/ss/usermodel/Cell.class` | `wc which` |
@@ -151,8 +151,6 @@ NmAction action = NmActionServiceHelper.service.getAction("<菜单类型>", "<�
    → 在 `src_gen` 下生成 `_*.java`，编译后放到 codebase 对应目录。
 2. 模型 SQL 编译：`ant -f bin/tools.xml sql_script -Dgen.input=ext.cirpoint.mpm.task.model.*`
    → 在 `db/sql3/ext/...` 下生成 SQL 文件，放到 codebase 对应目录。
-
-（自动化建模用 `wc model run -c <FQCN> --yes`。）
 
 ### Linux 手动启动 Windchill（按序）
 

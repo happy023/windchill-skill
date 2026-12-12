@@ -19,7 +19,6 @@ use windchill_cli::cli::{
     download::{DownloadArgs, DownloadCmd},
     fs_cmd::FsCmd,
     logs::LogsCmd,
-    model::ModelCmd,
     profile::ProfileCmd,
     relation_cmd::RelationCmd,
     rest_cmd::RestCmd,
@@ -206,11 +205,6 @@ enum Command {
         #[command(subcommand)]
         cmd: DebugCmd,
     },
-    /// 远程建模环境（需独立工具 wind-modeling）
-    Model {
-        #[command(subcommand)]
-        cmd: ModelCmd,
-    },
     /// Windchill REST 接口（HTTP 通道，Basic / OAuth2）
     Rest {
         #[command(subcommand)]
@@ -327,7 +321,6 @@ impl Command {
             Command::Helper { cmd } => cmd.run(),
             Command::Type { cmd } => cmd.run(),
             Command::Debug { cmd } => cmd.run(),
-            Command::Model { cmd } => cmd.run(),
             Command::Rest { cmd } => cmd.run(),
             Command::Db { cmd } => cmd.run(),
             Command::Relation { cmd } => cmd.run(),

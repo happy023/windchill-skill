@@ -3,7 +3,7 @@ name: windchill-cli
 description: >-
   Windchill 运维、命令调用、实际上机测试/核对：先加载本 skill（经 wc / windchill-cli）。
   含服务器启停/状态、xconf、日志、部署、远端文件、SQL、调 API、跑测试类、
-  远程建模、拉 WHC 文档；或仓库已有实现但运行失败、需核对服务器是否已部署/已注册。
+  拉 WHC 文档；或仓库已有实现但运行失败、需核对服务器是否已部署/已注册。
   纯开发/扩展/平台机制问答用 windchill-ext，不要用本 skill 顶替。
 complements: [windchill-ext]
 ---
@@ -219,34 +219,6 @@ wc type attr-add-api wt.part.WTPart myTags -t string -d "标签" --multi-value -
 XML 中只列出新属性的定义，已有属性完全不受影响。执行前会先要求 `--yes` 确认。
 
 （`wc type` 的典型使用场景见「典型任务流程 → 探索未知对象结构」。）
-
-### 远程建模 `wc model`（可选依赖 wind-modeling）
-
-```bash
-wc model show                              # 查看 modeling 环境（密码打码）；先确认 host / local_*
-# 收回当前项目仓：必须显式 --local-base（不要改公共 modeling 段默认值）
-wc model run -c ext.acme.process.model.ProcessReuseRecord \
-  --local-root <建模上传暂存，平铺 类名.java> \
-  --local-base <当前项目 Windchill 根，如 .../ACME> \
-  --yes
-wc model collect -c ext.app.Foo --local-base <项目根> --yes   # 仅收回时同理
-wc model prepare -c ext.app.Foo --yes      # 也可分步：upload / generate / collect
-```
-
-- 建模机是**公共**资源：`config.yaml` 顶层 `modeling` 段（明文密码；与日常 profile 分开）
-  只描述「连哪台建模机 / 默认暂存目录」，**不要**把 `local_base` 永久改成某一个项目根。
-  当前项目碰巧与建模机是同一套 Windchill 时也一样——其它项目仍共用这台机。
-- **Agent 约定（Skill 构造参数，不改 CLI 默认）**：要把产物覆盖进当前项目仓时，
-  **必须**在 `run` / `collect` 上带 `--local-base <当前项目根>`（含 `src` / `src_gen` /
-  `codebase` / `db` 的那一层，如 `D:\path\to\customer-project-a`）。
-  未传则落到 `modeling.local_base`（常见 `.local/modeling/dist`），**不算**已入仓。
-- `local_root`：上传用平铺 `类名.java` 暂存目录，**不是**项目 `src/...` 包路径；可用
-  `--local-root` 覆盖，或先把注解类拷进暂存再 upload。
-- collect 相对 `local_base` 落盘：`codebase/.../*.ClassInfo.ser`、`src_gen/...`、`db/sql3/...`。
-- **后续**：建议改用 wind-modeling 的 `modeling.servers.yaml`（多机；外部工作台已用）。
-- `-c` 写完整类名（FQCN）；写操作需 `--yes`。
-- 支持 Linux / Windows 建模机（Windows 需已装 OpenSSH Server）；平台默认自动探测，可在 modeling 段写 `os: windows` 显式指定。
-- 完整说明（安装 / config.yaml 示例 / 本地目录约定）见 `docs/wc-model.md`。
 
 ### 日志
 
@@ -726,7 +698,6 @@ JDWP 报目标类未加载时，先在目标 JVM 调一次会使用该类的方�
 - `docs/knowledge/windchill-iba-query.md` — QsHelper 高级查询 API、IBA 查询 SQL 形态、函数索引/UNION ALL 优化经验
 - `docs/knowledge/windchill-knowledge.md` — WorkItem/Activity、参考/说明关系、流程变量代码、枚举获取/组合索引代码片段、原生部署命令、排障速查、远程调试配置
 - `docs/knowledge/windchill-dev-standards.md` — Windchill Java 开发约束（异常 / javadoc / 提前返回 / 简洁 / 事务 try-finally / 命名 / StringUtils / getNumber·getName·getLifeCycleState 非 null / Link 关联端 / ConfigSpec 视图回退 / 集合优先泛型 / 遍历优先 foreach），写业务代码前必须遵守
-- `docs/wc-model.md` — `wc model` 远程建模完整说明（安装 / config.yaml / 本地目录约定）
 
 `wc type show <类名>` 可查建模对象字段↔列映射；软属性（IBA）不在建模对象内，
 直接查 `StringDefinition` / `StringValue` 等表（见 `docs/knowledge/windchill-data-tables.md`）。

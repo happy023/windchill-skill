@@ -1,172 +1,18 @@
-# windchill-cli 配置示例
-# 复制为 config.yaml 后按环境修改（config.yaml 已 gitignore，勿提交真实密码）
-#   copy config.example.yaml config.yaml
-#
-# 也可用环境变量 WC_CONFIG 指向其它路径。
-# 密码由用户提供后写明文到本文件（本地测试）；CLI 不读 keyring / WC_*_PASSWORD。
-
-# ---------------------------------------------------------------------------
-# modeling：远程建模专用环境（wc model），与下方 profiles 无关
-# 建模虚拟机常与日常 Windchill 不是同一台；本地测试可用明文密码
-# ---------------------------------------------------------------------------
-modeling:
-  # SSH 主机（建模机 IP 或主机名）
-  host: 192.0.2.10
-  # SSH 用户名
-  user: wcadmin
-  # SSH 密码（明文即可；仅本地测试建议）
-  password: change-me
-  # SSH 端口
-  port: 22
-  # 远端 Windchill 安装目录（WT_HOME）
-  wt_home: /opt/ptc/Windchill
-  # 建模机平台：linux（默认）或 windows（需已装 OpenSSH Server）；留空自动探测
-  # os: linux
-  # 本地待上传的模型 Java 目录（建议绝对路径；文件按「类名.java」平铺）
-  local_root: D:/path/to/windchill-skill/.local/modeling/model
-  # 本地 collect 产物目录（src / src_gen / db/sql3 等会落到这里）
-  local_base: D:/path/to/windchill-skill/.local/modeling/dist
-  # 可选：SSH/建模超时秒数（默认 60）
-  # timeout: 60
-
-# 当前默认使用的 profile 名（须与 profiles 下的键一致）
+# 默认位置 ~/.windchill-skill/config.yaml，可用 wc profile path 查看。
+# 推荐运行 wc init 自动生成。手写时修改 host、user、os 和 wt_home，其他项可沿用默认值。
 current: dev
-
-# 提示：wc init <host> --user <u> --project-root <本地工程目录> 会一次生成上面的完整骨架
-# （服务器信息自动探测，本地 project 段 / commands.build 按构建文件自动生成）；
-# admin_user / debug / modeling 等无法探测的项会写成空模板，由使用者自行维护。
-
-# ---------------------------------------------------------------------------
-# profiles：各 Windchill 环境（日常运维 / 部署 / API / DB）
-# 键名为 profile 名，可用 wc profile use <name> 切换
-# ---------------------------------------------------------------------------
 profiles:
-  # ----- 开发 / 测试环境示例 -----
   dev:
-    # SSH 主机
     host: windchill-dev.example.com
-    # SSH 用户名
-    user: administrator
-    # SSH 端口
-    port: 22
-    # 远端操作系统：linux | windows（影响命令模板）
-    os: windows
-    # SSH 认证方式：password | key | agent
-    #   password → SSH 密码明文（wc init --password 仅用于当次探测，不保存）
-    # password: "ssh-plain"
-    #   key      → 使用下方 key_path
-    auth: password
-    # 私钥路径（auth=key 时填写；password 时可省略或 null）
-    key_path: null
-    # 远端 Windchill 安装目录
-    wt_home: C:\ptc\Windchill\Windchill
-    # Windchill 版本号（init 探测写入，可手工改）
-    windchill_version: "12.0"
-    # 是否生产/受保护环境：true 时写操作需同时 --yes --force
-    protected: false
-    # helper 部署状态标记（一般由 init/redeploy 维护：not_deployed | current | ...）
-    helper: current
-    # 相对 WT_HOME 的部署上传根目录（wc deploy / build 默认用它）
-    deploy_dir: deploy
-    # Java 源文件编码（项目约定多为 gbk；编译/helper 会用到）
-    java_encoding: gbk
-    # Windchill 站点管理员用户名（attr-add 等；密码用命令 --password 向用户索要后传入）
-    admin_user: wcadmin
+    user: developer
+    port: 22                      # SSH 端口
+    os: linux                     # linux 或 windows
+    auth: agent                   # 有当次密码时优先用密码，否则尝试 SSH Agent
+    wt_home: /opt/ptc/Windchill
+    protected: false              # 开启后受保护的写操作还需 --force
+    deploy_dir: deploy            # 相对 wt_home 的上传和构建目录
+    java_encoding: gbk            # 热部署编译编码
 
-    # 数据库（只读查询 wc db）；密码可明文写在本地 config.yaml
-    db:
-      # 类型：oracle | mssql
-      type: oracle
-      # JDBC URL
-      url: jdbc:oracle:thin:@//db.example.com:1521/wind
-      # JDBC 驱动类名（可选，多数情况可省略）
-      driver: oracle.jdbc.OracleDriver
-      # 数据库用户名
-      user: windchill
-      # 数据库密码（本地明文；wc profile set --db-password）
-      password: change-me
-      # Oracle Instant Client 本机目录（Oracle 11g 等需 thick 模式时填写）
-      oracle_lib_dir: D:/path/to/instantclient_19_x
-
-    # 可覆盖的远端命令模板（键名见文档；未写则用内置默认）
-    commands:
-      # 远端构建（wc build），在 WT_HOME/deploy_dir 下执行
-      build: ant jc
-      # 示例：# status: windchill status
-      # 示例：# start: ...
-
-    # 本地开发约定（wc project / publish / jar）
-    project:
-      # 本地工程根目录（deploy 相对路径基准；建议绝对路径）
-      root: D:/path/to/your-windchill-project
-      # wc jar 本地下载路径（可选；默认 {root}/dist/codebase.jar；也可用 -o 覆盖）
-      # codebase_jar: D:/path/to/your-windchill-project/dist/codebase.jar
-      # 历史字段（restart-scope 已移除）；可忽略或保留 methodserver/full/none
-      restart: methodserver
-      # 部署后验证步骤（wc verify）
-      verify:
-        - type: status
-        - type: log
-          component: methodserver   # methodserver | background | servermanager | tomcat
-          grep: ERROR|Exception
-          lines: 100
-        # - type: api
-        #   target: wt.session.SessionHelper.getPrincipal
-
-    # JDWP 热部署目标（wc debug hot-deploy）
-    # port 必须填现场真实 JDWP 端口（常见来自 MethodServer.debug.args → param.N 的 address=）
-    # 8787 不是 Windchill 默认端口；不确定时先跑：wc debug probe
-    debug:
-      servers:
-        - name: methodserver
-          host: windchill-dev.example.com
-          port: 9000
-        - name: background
-          host: windchill-dev.example.com
-          port: 9001
-
-    # REST 接口（wc rest）；整段可省略，base_url 缺省 http://<host>:8080/Windchill
-    rest:
-      # REST 基地址；填 host:port 也会自动补 http://
-      # 不写端口则走 80——很多部署在前面挂了 IIS/Apache，实际不是 8080。
-      # 端口不对时 wc rest ping 会直接报"连接被拒绝"，照提示改这里即可。
-      base_url: http://windchill-dev.example.com:8080/Windchill
-      # 认证方式：none（只探连通性）| basic | oauth2
-      auth: basic
-      # Windchill 用户名；basic 与 oauth2 都要
-      user: wcadmin
-      # oauth2 需要在 Windchill 管理端注册「可信应用」拿到的 client id
-      client_id: ""
-      # oauth2 的 client secret；留空则复用下面存的 REST 密码
-      client_secret: ""
-      # oauth2 授权范围；留空 = 可信应用默认范围
-      scope: ""
-      # 自签名证书是否跳过校验
-      verify_ssl: false
-      # 请求超时（秒）
-      timeout: 30
-      # 是否走系统代理。默认 false —— Windchill 通常内网直连，
-      # 走代理既可能路由不通（表现为代理返回 502，掩盖真实原因），
-      # 又会让 Authorization 头被代理看到（等于交出 Basic 凭据）。
-      use_proxy: false
-      # REST 密码明文：wc profile set --rest-password <明文>
-      # password: "rest-plain"
-
-  # ----- 生产环境示例（写操作需 --yes --force）-----
-  # prod:
-  #   host: windchill-prod.example.com
-  #   user: wcadmin
-  #   port: 22
-  #   os: linux
-  #   auth: key
-  #   key_path: C:/Users/you/.ssh/id_rsa
-  #   wt_home: /opt/ptc/Windchill
-  #   windchill_version: "12.0"
-  #   protected: true
-  #   deploy_dir: deploy
-  #   java_encoding: gbk
-  #   db:
-  #     type: oracle
-  #     url: jdbc:oracle:thin:@//db-prod.example.com:1521/wind
-  #     user: windchill
-  #     password: change-me
+    # 强制要求当次 --ssh-password 时，将上方 auth 改为 password。
+    # key_path: D:/keys/id_ed25519 # 私钥登录时填写，优先于密码
+    # 数据库、REST、项目及调试配置见 docs/config.md，按需添加。

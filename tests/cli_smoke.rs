@@ -89,10 +89,14 @@ fn help_lists_all_command_groups() {
         "helper",
         "type",
         "debug",
-        "model",
         "rest",
         "db",
     ] {
         assert!(stdout.contains(cmd), "help 缺少子命令 {cmd}");
     }
+    assert!(
+        !stdout
+            .lines()
+            .any(|line| line.split_whitespace().next() == Some("model"))
+    );
 }

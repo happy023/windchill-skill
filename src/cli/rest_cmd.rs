@@ -50,7 +50,7 @@ pub fn token_payload(profile: Option<&str>) -> WcResult<(Value, bool)> {
     }
     let password = rest::resolve_password(&p, &target).ok_or_else(|| {
         WcError::msg(format!(
-            "取不到 profile [{}] 的 REST 密码：请向用户索要后执行 `wc profile set --rest-password <明文>`（用户 {}）",
+            "取不到 profile [{}] 的 REST 密码：请在本地 config.yaml 中填写 rest.password（用户 {}）",
             p.name,
             if target.user.is_empty() { "<user>" } else { &target.user }
         ))

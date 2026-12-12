@@ -29,7 +29,7 @@ Replace the example host, SSH username, and private key path with your own value
 ./target/release/wc server status
 ```
 
-`wc init` creates `config.yaml`. By default, the CLI looks for it in the directory where you run the command. Set `WC_CONFIG` to use a different path. See [config.example.yaml](config.example.yaml) for password options.
+`wc init` creates `~/.windchill-skill/config.yaml` by default. Run `wc profile path` to check the location or set `WC_CONFIG` to override it. Start with the [sample configuration](config.example.yaml) and add [optional settings](docs/config.md) as needed.
 
 ## What the CLI can do
 
@@ -154,9 +154,8 @@ java -cp target/json-test ext.wccli.WcJsonTest
 
 ### Moving from the Python CLI
 
-- Both versions use the same configuration format and honor `WC_CONFIG`. The Rust CLI looks in the current working directory by default. The Python CLI uses the source tree root.
+- Both versions use the same configuration format and honor `WC_CONFIG`. The Rust CLI looks in `~/.windchill-skill/` by default. The Python CLI uses the source tree root.
 - Select database drivers with Cargo features at build time. The Python CLI uses pip extras and also supports Oracle thin mode.
-- The Rust CLI retains the `wc model` command and directs you to the standalone `wind-modeling` tool. The Python CLI imports an optional package.
 
 ## Further reading
 
@@ -166,7 +165,6 @@ The following guides are in Chinese.
 - [Design overview](docs/design.md)
 - [Deployment architecture and offline setup](docs/deployment.md)
 - [Developer guide and adding commands](docs/developer-guide.md)
-- [Remote modeling](docs/wc-model.md)
 - [Windchill knowledge base](docs/knowledge/) covering database tables, IBA queries, and development constraints
 - [Object relationships and attribute-to-column mappings](docs/windchill-object-relation-db.md)
 - [Agent skills guide](skills/README.md)

@@ -258,8 +258,7 @@ pub fn resolve_profile_db(
     let profile_password = info.get("password").and_then(Value::as_str);
     let password = resolve_db_password(&profile.name, profile_password).ok_or_else(|| {
         DBError(format!(
-            "取不到 profile [{}] 的 DB 密码：请向用户索要后执行 `wc profile set --db-password <明文>` \
-             （或编辑 config.yaml 的 db.password）。若原值为 encrypted.* 占位符，必须换成真实明文",
+            "取不到 profile [{}] 的 DB 密码：请在本地 config.yaml 中填写 db.password。若原值为 encrypted.* 占位符，必须换成真实明文",
             profile.name
         ))
     })?;
