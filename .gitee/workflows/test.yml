@@ -1,0 +1,25 @@
+# Gitee Go 持续集成：Rust 版 wc 的测试与 lint。
+# 在 gitee 仓库「流水线」里选择此工作流即可（.gitee/workflows/ 目录约定）。
+name: test
+
+on:
+  push:
+    branches: [master, rust]
+  pull_request:
+    branches: [master, rust]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --verbose
+      - name: Verify DB features compile
+        run: cargo check --features oracle,mssql

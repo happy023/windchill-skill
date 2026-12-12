@@ -1,0 +1,20 @@
+.reasonix/
+config.yaml
+# 人工素材库（不入库）：客户项目原文、现场截图、内部课件摘录、合同与主机名等隐私内容
+materials/
+# 本地工作区（不入库）：Instant Client、安装包、建模工作区、历史配置备份
+.local/
+# 日志下载产物与 IDE 文件
+wc-logs/
+*.iml
+src/java/.idea/
+# Rust 构建产物
+/target/
+# 架构分析扫描产物（保留目录占位）
+architecture-analysis/artifacts/**
+!architecture-analysis/artifacts/.gitkeep
+# wc relation pull 产物（对象关系词典，站点数据不入库；知识库落点用 -o docs/relation）
+wc-relation/
+.zcode/
+.idea
+.wc/

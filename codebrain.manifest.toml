@@ -1,0 +1,16 @@
+# codebrain 知识包清单（ADR-019）
+# 维护：本仓（windchill-skill）为单一源（原 windchill-cli 与 windchill-docs 已并入）；本机执行：
+#   codebrain pack install --from <本仓根>
+#   codebrain pack update  --from <本仓根>
+#   codebrain pack status
+#
+# 仅安装 Agent skill；人工素材库 materials/ 不打包。
+
+schema_version = 1
+pack_id = "windchill-docs"
+pack_version = "0.4.4"
+
+[[skills]]
+src = "skills/windchill-ext"
+name = "windchill-ext"
+scope = "global"

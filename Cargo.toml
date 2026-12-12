@@ -1,0 +1,63 @@
+[package]
+name = "windchill-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+include = ["src/**", "tests/**", "Cargo.lock", "README.md", "LICENSE", "config.example.yaml"]
+description = "Windchill 远程操作 CLI：SSH 管理通道 / 只读 DB / 服务端 helper / REST（面向 AI agent）"
+license = "MIT"
+
+[lib]
+name = "windchill_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wc"
+path = "src/main.rs"
+
+[dependencies]
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+clap = { version = "4", features = ["derive"] }
+fancy-regex = "0.14"
+regex = "1"
+sha2 = "0.10"
+base64 = "0.22"
+hex = "0.4"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+walkdir = "2"
+include_dir = "0.7"
+colored_json = "5"
+# 纯 Rust SSH（russh）+ SFTP；ring 密码学后端，避免再依赖 libssh2 C 库
+russh = { version = "0.65", default-features = false, features = ["ring", "flate2", "rsa"] }
+russh-sftp = "2.3"
+encoding_rs = "0.8"
+url = "2"
+ureq = { version = "2", default-features = false, features = ["json", "native-tls", "gzip"] }
+native-tls = "0.2"
+futures-util = { version = "0.3", optional = true }
+tokio-util = { version = "0.7", features = ["compat"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "fs"] }
+
+[features]
+default = []
+# DB 驱动按需编译（对应 Python 版 extras：pip install windchill-cli[oracle|mssql]）
+oracle = ["dep:oracle"]
+mssql = ["dep:tiberius", "dep:futures-util", "dep:tokio-util"]
+futures-util = ["dep:futures-util"]
+tokio-util = ["dep:tokio-util"]
+
+[dependencies.oracle]
+version = "0.6"
+optional = true
+
+[dependencies.tiberius]
+version = "0.12"
+optional = true
+
+[profile.release]
+strip = true
+lto = true
