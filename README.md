@@ -1,5 +1,7 @@
 # windchill-skill
 
+**简体中文** | [English](README.en.md)
+
 供 Windchill 二次开发人员在本机使用的 Rust CLI（`wc`）和两个 AI Agent Skill。适用于个人开发机、开发虚拟机及可信内网。
 
 > **使用边界**：SSH 默认接受服务器公钥，REST 默认使用 HTTP，HTTPS 默认不校验证书，SQL Server 默认信任服务器证书。请先核对开发环境地址，避免连接生产环境。配置文件可能含明文密码，请限制本机读取权限，不要提交或分享。REST 请求只允许同源地址，不自动跟随重定向。
