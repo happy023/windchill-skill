@@ -1,6 +1,8 @@
 # Windchill Skill + windchill-cli 设计方案
 
 > 目标：为本地 AI agent 提供一套操作远程 Windchill 服务器的工具链（windchill-cli + 配套 skill），覆盖三类操作：服务器管理、数据库操作、功能操作（API 调用 / 测试类 main 方法执行）。
+>
+> **实现现状**：本文保留当年的架构推理与取舍；早期原型是 Python + Typer，现已整体迁为 Rust 单二进制（clap / russh / ureq，DB 驱动为编译期 feature）。技术细节与命令参数以 README、`docs/commands.md` 和源码为准。
 
 ## 一、可行性评估：可行，且模式成熟
 
@@ -21,8 +23,8 @@ Windchill 的管理动作本身就是命令行化的：
 
 ### 2. Windchill 数据库操作 —— 可行性高，但要明确边界
 
-- 本地 Python 直连数据库（Oracle 用 `oracledb`：12.1+ 可用 thin 免装客户端；
-  11g 需 Instant Client 19 启用 thick；SQL Server 用 `pymssql`），执行查询、导出结果。
+- 本地直连数据库（Rust 实现：`oracle` crate 走 ODPI-C thick 模式，需 Instant Client；\
+  SQL Server 用纯 Rust 的 `tiberius`），执行查询、导出结果。
 - **边界必须划清**：Windchill 的对象数据有完整的关系模型 + 缓存（MethodServer 内存缓存）+ 事件机制，**直接写库是高危操作**（绕过缓存和审计，极易造成数据不一致）。方案定为：**DB 通道只读**，一切写操作走 Java API 通道。
 
 ### 3. Windchill 功能操作 —— 可行，是整个方案的技术核心
@@ -50,9 +52,9 @@ Windchill 的管理动作本身就是命令行化的：
 本地 AI agent
    │  读取 SKILL.md 学会用法
    ▼
-windchill-cli (Python, 单命令 wc)
-   ├── 管理通道: SSH(paramiko) → windchill shell、xconfmanager、日志、文件
-   ├── 数据通道: oracledb / pymssql → 只读查询
+windchill-cli（Rust，单二进制 wc）
+   ├── 管理通道: SSH(russh + russh-sftp) → windchill shell、xconfmanager、日志、文件
+   ├── 数据通道: oracle(crate, thick) / tiberius → 只读查询
    └── 功能通道: SSH → windchill shell 启动 wc-helper → (RMI) → MethodServer 执行 API/main
 ```
 
@@ -65,10 +67,10 @@ windchill-cli (Python, 单命令 wc)
 ### 1. 安装
 
 ```bash
-pipx install git+https://<repo>/windchill-cli.git   # 单命令，自带全部 Python 依赖
+cargo build --release --locked    # 需要直连 DB 时加 --features oracle / mssql
 ```
 
-helper 以 **Java 源码形式内置在 Python 包里**（不打预编译 jar），避免本地 JDK 版本与服务器不一致的问题。
+helper 以 **Java 源码形式内嵌在 wc 二进制里**（`src/java_assets.rs`，`include_dir` 加载，不打预编译 jar），避免本地 JDK 版本与服务器不一致的问题。
 
 ### 2. 初始化：`wc init` 一条命令完成全部探测与部署
 
@@ -83,7 +85,7 @@ wc init <host> --user <name> [--password | --key <path>]
 3. **采集版本**：执行 `windchill version`，记录 Windchill 版本到 profile
 4. **数据库零配置**：通过 SSH 直接读取服务端的 `db.properties`（Windchill 安装时已在 `<WT_HOME>/db/` 下配好 JDBC URL/账号/密码），提取 DB 类型和连接信息写入本地 profile —— **用户完全不需要配置数据库**
 5. **自动部署 helper**：SFTP 上传内置 Java 源码到 `<WT_HOME>/src/ext/wccli/` → 用服务器自带 JDK 编译到 `<WT_HOME>/codebase/ext/wccli/`（包名 `ext.wccli`）→ ping 自测
-6. **生成本地 profile**：写入仓库根目录 `config.yaml`（可用 `WC_CONFIG` 覆盖），全程无需用户打开该文件
+6. **生成本地 profile**：写入 `~/.windchill-skill/config.yaml`（可用 `WC_CONFIG` 覆盖），全程无需用户打开该文件
 
 结束时输出一份 JSON 摘要（OS、WT_HOME、Windchill 版本、DB 类型、helper 状态），agent 可直接消费。
 
@@ -91,30 +93,30 @@ wc init <host> --user <name> [--password | --key <path>]
 
 - 每次 `wc api` / `wc test` 前检查服务端 helper 是否存在、版本是否匹配 CLI 内置源码，缺失或过旧则**自动重新编译部署**，无需用户介入
 - 若 MethodServer 已加载旧版 helper class，重新编译后仍需重启 MethodServer 才能加载新字节码
-- profile 中任何字段都可用命令行参数 / 环境变量临时覆盖，但正常情况永远不需要
+- profile 中常用字段可用命令行参数临时覆盖（如 `-p/--profile` 指定环境），但正常情况永远不需要
 
 ### 4. 凭据策略
 
-- 优先 SSH 密钥；SSH 密码方式存入系统 keyring，环境变量兜底
-- 数据库密码从服务端 `db.properties` 继承并保存在仓库根目录的本地 `config.yaml`（该文件不提交），也可用 keyring / 环境变量覆盖
-- 用户全程不需要手填任何密码到配置文件
+- 优先 SSH 密钥；SSH 密码不落盘，由用户提供后用全局 `wc --ssh-password <明文> ...` 当次传入
+- 数据库 / REST 密码从服务端 `db.properties`（或手动填写）保存在本地 `~/.windchill-skill/config.yaml` 的 `profile.db` / `profile.rest` 段（该文件不提交，POSIX 上写入权限 600）
+- 用户不需要把 SSH 密码手填到配置文件；API 业务用户密码用 `--as <用户> --password <明文>` 当次传入
 
 ## 五、技术选型
 
 | 组件 | 选型 | 理由 |
 |---|---|---|
-| CLI 框架 | Python 3.10+ / **Typer** | agent 生态最好；Typer 自动生成帮助/子命令，迭代快 |
-| 打包分发 | uv / pipx 安装，或 PyInstaller 单文件 | 本地用，pipx 足够 |
-| SSH | paramiko | 纯 Python，跨平台；Windows 服务器若装了 OpenSSH 也走它 |
-| WinRM（未实现备选） | pywinrm | 仅在未来确有无 SSH 环境需求时考虑 |
-| Oracle 12.1+ | oracledb thin | 免装 Oracle Client |
-| Oracle 11g | oracledb thick | 需本机 Instant Client **19**（`db.oracle_lib_dir` / `WC_ORACLE_LIB_DIR`） |
-| SQL Server | pymssql / pyodbc | 按实际 DB 二选一，做成可插拔 |
-| 配置 | YAML（仓库根目录 `config.yaml`），由 `wc init` 自动生成，可用 `WC_CONFIG` 覆盖 | 多 profile 管理多环境 |
-| 凭据存储 | SSH 使用 keyring；DB 密码保留在本地 profile；环境变量可覆盖 | 避免凭据进入源码和版本库 |
-| 输出 | 统一 `--json`（默认 JSON 到 stdout，错误到 stderr，非零退出码） | agent 可解析 |
-| helper | Java 源码在 `src/java/helper/`（编译期内嵌进 wc 二进制），`wc init` 时上传服务器、用其自带 JDK + Windchill codebase 编译；实现 `RemoteAccess` 并通过 `RemoteMethodServer.invoke` 进入 MethodServer；源码兼容 JDK 1.7 | 无本地 JDK 依赖，天然匹配服务器版本 |
-| Skill | 单文件 SKILL.md（参考 lark-\* skill 结构） | 教 agent 命令用法、安全规则、常见任务流程 |
+| CLI 框架 | Rust（edition 2024，Rust 1.89+） / **clap derive** | 单二进制分发，SQLite/无运行时依赖；help/子命令自动生成 |
+| 分发 | `cargo build --release --locked` 产出单个 `wc` | 拷贝到 PATH 即可，无解释器依赖 |
+| SSH | russh + russh-sftp（ring 后端） | 纯 Rust，无 libssh2 C 依赖 |
+| WinRM（未实现备选） | — | 仅在未来确有无 SSH 环境需求时考虑 |
+| Oracle | `oracle` crate（ODPI-C，**仅 thick**） | 需本机 Instant Client（`db.oracle_lib_dir` / `WC_ORACLE_LIB_DIR`），覆盖包括 11g 在内的全版本 |
+| SQL Server | `tiberius` | 纯 Rust，无外部依赖 |
+| DB 驱动开关 | 编译期 Cargo feature：`oracle` / `mssql` | 默认构建不带驱动，`wc db` 给出编译提示 |
+| 配置 | YAML（默认 `~/.windchill-skill/config.yaml`），由 `wc init` 自动生成，可用 `WC_CONFIG` 覆盖 | 多 profile 管理多环境 |
+| 凭据存储 | SSH 密码当次命令行传入（不落盘）；DB / REST 密码可留在本地 profile | 避免凭据进入源码和版本库 |
+| 输出 | 默认 JSON 到 stdout（`--pretty` 换人读/着色）；错误 JSON 到 stderr + 非零退出码（护栏类为 2） | agent 可解析 |
+| helper | Java 源码在 `src/java/helper/`（编译期内嵌进 wc 二进制），`wc init` 时上传服务器、用其自带 JDK + Windchill codebase 编译；实现 `RemoteAccess` 并通过 `RemoteMethodServer.invoke` 进入 MethodServer；源码兼容 JDK 7 语法 | 无本地 JDK 依赖，天然匹配服务器版本 |
+| Skill | `skills/` 下两个独立 SKILL.md（windchill-cli / windchill-ext） | 教 agent 命令用法、安全规则、常见任务流程 |
 
 依赖与版本策略：helper **可以、且应当直接依赖** Windchill 产品自带 API（`wt.*` / `com.ptc.*`），以正常 Java 调用为主，便于阅读与维护。**不引入第三方库**（运行时仅使用 Windchill classpath 已有内容）。仅当不同 Windchill 版本上 API 签名/行为不兼容时，才用薄反射做兼容，或将差异实现按版本拆分维护。通用探测入口 `wc api call` / `invoke` 仍走反射（任意目标）。DB 驱动按实际数据库在 profile 里配置。
 
@@ -144,7 +146,7 @@ wc helper status|redeploy               # redeploy 属于写操作，需 --yes�
 
 ## 七、实施阶段
 
-1. **P1 骨架**：项目结构（pyproject + Typer）、SSH 通道、**`wc init` 自动探测流程**（OS 识别、WT_HOME 定位、版本采集、db.properties 读取、profile 生成）、`wc server status`、`wc shell` 透传 —— 先打通远程执行这条命脉，同时验证"一条命令完成初始化"的体验
+1. **P1 骨架**：项目结构（Cargo 工程 + clap 子命令）、SSH 通道、**`wc init` 自动探测流程**（OS 识别、WT_HOME 定位、版本采集、db.properties 读取、profile 生成）、`wc server status`、`wc shell` 透传 —— 先打通远程执行这条命脉，同时验证"一条命令完成初始化"的体验
 2. **P2 管理**：server start/stop/restart、config get/set（xconfmanager 封装）、logs tail、deploy 上传
 3. **P3 数据**：DB 连接（复用 init 时从 db.properties 提取的信息）、`wc db query`（只读 + LIMIT 护栏）
 4. **P4 功能**：编写 helper Java 源码（reflect-call + RemoteMethodServer 转发）、init 中的远程编译部署流程、运行时自愈重部署、`wc api call`、`wc test run`
@@ -156,10 +158,10 @@ wc helper status|redeploy               # redeploy 属于写操作，需 --yes�
 
 - **SSH 访问权未确认** → P1 第一件事就是验证连通性，不行则此方案整体不成立，需先解决访问
 - **MethodServer 上下文依赖** → helper 内 RemoteMethodServer 转发；个别只能在 MethodServer 进程内跑的，改为"上传类 → windchill shell 执行"兜底
-- **自动探测失败**（WT_HOME 找不到、db.properties 路径变化等）→ `wc init` 的每一步都支持手动参数兜底（如 `--wt-home`、`--db-url`），报错信息中直接给出对应的兜底用法
+- **自动探测失败**（WT_HOME 找不到、db.properties 路径变化等）→ `wc init` 的每一步都支持手动参数兜底（如 `--wt-home`、`--port`），报错信息中直接给出对应的兜底用法
 - **远程编译失败**（服务器 JDK 异常等）→ 报错并给出手动编译命令；同时保留"上传 class 文件直接运行"的降级路径
 - **版本差异** → 业务 helper 默认直调当前验证过的 Windchill API；差异点薄反射或按版本拆实现；`wc init` 已采集实际版本便于后续分支
-- **Windows 服务器** → 优先在 Windows Server 上开 OpenSSH（Win10/Server2019+ 自带），统一走 paramiko；pywinrm 仅作备选
+- **Windows 服务器** → 优先在 Windows Server 上开 OpenSSH（Win10/Server2019+ 自带），统一走 russh；WinRM 仅作备选
 - **中文 Windows 服务器输出编码** → SSH 输出先按 UTF-8 解码，出现替换字符时回退 GBK；仍需在真实服务器验证特殊代码页
 
 ## 九、架构对比：本地 CLI + SSH 直通（现方案）vs 服务端 agent
@@ -172,7 +174,7 @@ wc helper status|redeploy               # redeploy 属于写操作，需 --yes�
 
 **已知限制**（诚实清单，按影响排序）：
 
-1. **DB 通道要求本地直连数据库端口**。Windchill 服务器必然能连自己的库，但你本地未必能。对策：SSH 隧道转发（paramiko 支持本地端口转发，改造量小，列为后续增强）；或暂用 `wc shell` 在服务器上跑 sqlplus/sqlcmd 替代
+1. **DB 通道要求本地直连数据库端口**。Windchill 服务器必然能连自己的库，但你本地未必能。对策：SSH 隧道转发（当前未实现，列为后续增强）；或暂用 `wc shell` 在服务器上跑 sqlplus/sqlcmd 替代
 2. **功能通道每次调用都是冷启动**：每次 `wc api call` / `wc test run` 都要经 windchill shell 重新拉起 JVM + 初始化 RemoteMethodServer，单次调用预计秒级到几十秒（未实测）。批量/高频调用会慢。对策：见下方演进路径
 3. **多步操作多次 SSH 往返**（如 config set = get→set→get 三次 exec），局域网/内网虚拟机场景可忽略，高延迟链路会有感。对策：把多步合成一个临时脚本上传一次执行
 4. **解析远端人读输出**：windchill status、xconfmanager 的输出格式各版本有差异，解析在本地，适配成本在本地（这其实也是优点——升级解析逻辑不用动服务器）
@@ -193,7 +195,7 @@ wc helper status|redeploy               # redeploy 属于写操作，需 --yes�
 
 **代价**：
 
-- 服务器要装东西：Python+依赖（离线服务器装 pip 依赖很痛苦）或自包含二进制；与"服务器零安装"的约束直接冲突
+- 服务器要装东西：自带依赖的运行时或自包含二进制（离线服务器装依赖很痛苦）；与"服务器零安装"的约束直接冲突
 - 常驻服务引入生命周期管理：谁启动、Windchill 重启后如何拉起、端口/防火墙/鉴权——每个都是新的故障面
 - 双端版本同步：本地 CLI 和服务端 agent 要版本兼容（虽然现有的 hash 自愈机制可以复用）
 - 攻击面并未实质缩小：同样是 SSH 账号能干的那些事，只是换了层皮

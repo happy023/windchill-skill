@@ -19,7 +19,7 @@
 |------|----------|--------|
 | `wc server status` | 远程执行 `windchill status`，解析输出。Windows 上常只反映 ServerManager 统计（`start date` / `Number of servers launched`），**不能**单独作为 MethodServer 可服务依据 | 返回 `overall: running/stopped/unknown` |
 | `wc server wait-ready` | 轮询最新 MethodServer log4j 日志，直到出现时间戳有效的 `MethodServer ready (in N secs)`。默认超时 900s、间隔 5s；`--accept-existing` 接受日志中已有 ready（确认当前已就绪） | `ready: true` + `ready_secs` / `file` / `line` |
-| `wc server start` | 远程启动。**Windows**：默认 `--interactive`（`schtasks /it` 弹控制台，需 profile.password（向用户索要后写入）；`--no-interactive` 强制 headless 走 `wmic process call create` 脱离 SSH 会话跑 `windchill start`，否则进程随 SSH 断开被杀）；**Linux**：默认 headless。启动后**默认** `wait-ready`；`--no-wait` 退回短轮询 status（约 24s，不保证可服务） | `overall: running` 且含 `ready` 块（除非 `--no-wait`） |
+| `wc server start` | 远程启动。**Windows**：默认 `--interactive`（`schtasks /it` 弹控制台，需当次传入 `--ssh-password`（向用户索要，**不**写入 config.yaml）；`--no-interactive` 强制 headless 走 `wmic process call create` 脱离 SSH 会话跑 `windchill start`，否则进程随 SSH 断开被杀）；**Linux**：默认 headless。启动后**默认** `wait-ready`；`--no-wait` 退回短轮询 status（约 24s，不保证可服务） | `overall: running` 且含 `ready` 块（除非 `--no-wait`） |
 | `wc server stop` | 远程执行 `windchill stop`（需 `--yes`） | 之后 `wc server status` 为 stopped/unknown |
 | `wc server restart` | 远程 `windchill stop && start`（需 `--yes`）；Windows start 同样 wmic；默认同样 `wait-ready` | 先停后起，最终 `ready: true` |
 
@@ -36,7 +36,7 @@
 | `wc info-report <类名>` | 远程 `infoReport <类名>`，在 `<WT_HOME>/temp` 生成模型属性↔列映射；列出匹配文件；`--read` 可读内容 | temp 中匹配文件 |
 | `wc type list` | 经 helper 列出所有 Windchill 建模对象（className + tableName）。`--limit` 控制返回数（默认 100） | `models` 列表，含 className/tableName/simpleName |
 | `wc type show <类名>` | 经 helper 查看模型完整详情：字段逻辑名、数据库列名、Java/SQL 类型、必填/索引/唯一、长度、父类 | `attributes` 列表，每个字段的完整元数据 |
-| `wc type data <类名>` | 经 helper 自动定位表名后 JDBC 查询模型数据。`--where` SQL 条件、`--limit` 行数（默认 50） | `rows` 列表，BLOB 标记为 [BLOB] |
+| `wc type data <类名>` | 经 helper 自动定位表名后 JDBC 查询模型数据。`-w/--where-clause` SQL 条件、`-n/--limit` 行数（默认 50，上限 500） | `rows` 列表，BLOB 标记为 [BLOB] |
 | `wc type attr-add <类型> <属性> -t <类型> -d <名称>` | 构造最小化 LoadFileSet XML，上传并执行 `windchill wt.load.LoadFileSet` 增量添加属性。`--iba/--hard` 控制软/硬属性，`--admin-user` 指定管理员（默认 profile.admin_user），管理员密码用 `--password` 向用户索要后传入。`-d` 为类型属性显示名；IBA 全局可重用属性自动加 `(逻辑名)` | 导入成功/失败，exitCode + stdout/stderr |
 | `wc type attr-add-api <类型> <属性> -t <类型> -d <名称>` | 经 helper 在 MethodServer 内调 LWC API（IBA 池 + `TypeDefinitionManager.updateTypeDef`）。与 `attr-add` **独立**，失败不回退。显示名拆分同上。**默认单值属性**，`--multi-value` 切换为多值（可存多个值）。开发细节与踩坑见 [type-attr-add-api.md](./type-attr-add-api.md) | `ok: true`，`displayName` 为类型侧，`ibaDisplayName` 为全局侧，`multiValue` 为单/多值，`method` 为 TypeDefinitionLoader / TypeDefinitionManager |
 | `wc logs tail <component>` | 远程读组件日志末尾（methodserver/background/servermanager/tomcat），支持 `--grep` 远端过滤 | 返回日志行 |
@@ -69,7 +69,7 @@
 
 | 命令 | 后台操作 | 验证点 |
 |------|----------|--------|
-| `wc db query "<sql>"` | **本地**用 profile.db 信息直连数据库（Oracle 用 instantclient / SQL Server 用 pymssql），只允许 SELECT/WITH，强制 LIMIT 护栏 | 返回 columns/rows |
+| `wc db query "<sql>"` | **本地**用 profile.db 信息直连数据库（Oracle 用 oracle crate + Instant Client / SQL Server 用 tiberius），只允许 SELECT/WITH，强制 LIMIT 护栏 | 返回 columns/rows |
 | `wc db tables [pattern]` | 本地直连，按 LIKE 模式列表（Oracle `all_tables` / SQL Server `information_schema`） | 返回表名列表 |
 | `wc relation pull [--tables <pat>] [--owner <schema>] [-o <dir>] [--skip-edges] [--skip-flex]` | 本地直连数据字典生成**对象关系词典**（markdown）：引用对按列名约定配对（`CLASSNAMEKEYXn`↔`IDA3Xn`），边用 `DISTINCT classnamekey` 聚合解析（不采样），flex 属性↔列取 `LWCCOLUMNALLOCATION`；产物为 `README.md`（索引+局限声明）、`relations.md`（边清单）、每表一个 `<TABLE>.md`，缺省落在 `./wc-relation/<profile>/`；JSON 摘要到 stdout，进度行到 stderr。生成 SQL 全部过 sqlguard 只读校验 | 摘要含 tables/columns/ref_pairs/edges_resolved/flex_mapped；产物文件存在且边链接可跳转 |
 

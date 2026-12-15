@@ -159,7 +159,7 @@ pub fn server_base_url(profile: Option<&str>) -> Result<Value, WindchillCliError
         };
         return Err(WindchillCliError::msg(format!(
             "读取 wt.properties 失败: {}",
-            &detail[..detail.len().min(200)]
+            crate::output::truncate_chars(detail, 200)
         ))
         .code(1));
     }

@@ -1,8 +1,8 @@
 # `wc type attr-add-api` 开发技术文档
 
 > 目标环境：Windchill **10.2** / JDK **1.7**（禁止用 Java 8+ 语法）  
-> 实现位置：`src/java/helper/WcTypeAttr.java`（服务端）+ `commands/type_cmd.py`（CLI）  
-> 对照命令：`wc type attr-add`（LoadFileSet XML 路径，见 `_type_attr_xml.py`）
+> 实现位置：`src/java/helper/WcTypeAttr.java`（服务端）+ `src/cli/type_cmd.rs`（CLI）  
+> 对照命令：`wc type attr-add`（LoadFileSet XML 路径，见 `src/type_attr_xml.rs`）
 
 本文记录 API 路径的设计、调用链，以及开发过程中反复踩过的坑。后续改 LWC 属性相关 helper 时请先读「踩坑清单」。
 
@@ -37,7 +37,7 @@ wc type attr-add-api wt.part.WTPart myTags -t string -d "标签" --multi-value -
 ## 2. 架构与调用链
 
 ```
-CLI (type_cmd.py)
+CLI (src/cli/type_cmd.rs)
   └─ RemoteMethodServer: WcHelper "type-attr-add" ...
        └─ WcTypeAttr.doTypeAttrAdd
             ├─ SessionServerHelper.setAccessEnforced(false)
@@ -51,7 +51,7 @@ CLI (type_cmd.py)
 
 ### 2.1 与 LoadFileSet 的对应关系
 
-`attr-add` 的两步（见 `_type_attr_xml.py`）在 API 路径中一一映射：
+`attr-add` 的两步（见 `src/type_attr_xml.rs`）在 API 路径中一一映射：
 
 1. **全局 IBA 池**：`DefinitionLoaderWithCache.createAttrDefinizer`（organizer 名 `WCCLI`）
 2. **挂到类型**：主路径为 `TypeDefinitionManager.getTypeDefView` → 组装 WriteView → `updateTypeDef`。  
@@ -205,7 +205,7 @@ Helper 源码注释/字符串字面量保持 ASCII；中文显示名只作为运
 2. `SessionHelper.setAuthenticatedPrincipal(asUser)`（优先）  
 3. 回退 `setPrincipal` / `setAdministrator` 等  
 
-CLI 侧必须带 `--admin-user`（及 keyring/`WC_API_PASSWORD`）。
+CLI 侧必须带 `--admin-user`（管理员密码用当次 `--password` 传入，不写入配置文件）。
 
 ### 坑 5：TypeDefinitionWriteView 三个 Collection 顺序写错
 
@@ -276,7 +276,7 @@ LoadFileSet XML 里 `<csvname>` / `<csvattDefClass>` 的顺序与 Java 构造器
 
 ### 坑 13：不要把 `attr-add-api` 失败回退成 `attr-add`
 
-产品明确要求两条命令独立。Python 侧失败即 `ok: false` 退出，由用户/agent 改调 `attr-add`。
+产品明确要求两条命令独立。CLI 侧失败即 `ok: false` 退出，由用户/agent 改调 `attr-add`。
 
 ### 坑 14：探 API 时工具选错
 
@@ -321,8 +321,8 @@ LoadFileSet XML 里 `<csvname>` / `<csvattDefClass>` 的顺序与 Java 构造器
 |------|------|
 | `src/java/helper/WcTypeAttr.java` | API 实现（核心） |
 | `src/java/helper/WcHelper.java` | 命令分发、`--as` / password-file |
-| `src/windchill_cli/commands/type_cmd.py` | `attr-add` / `attr-add-api` CLI |
-| `src/windchill_cli/commands/_type_attr_xml.py` | LoadFileSet 模板（对照语义） |
+| `src/cli/type_cmd.rs` | `attr-add` / `attr-add-api` CLI |
+| `src/type_attr_xml.rs` | LoadFileSet 模板（对照语义） |
 | `docs/loadfileset-import.md` | LoadFileSet 通用说明 |
 | `skills/windchill-cli/SKILL.md` | Agent 使用约定（两命令独立） |
 

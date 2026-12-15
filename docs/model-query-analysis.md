@@ -198,9 +198,9 @@ cal.ModelView.getModelDataAsync(modelName, condition, limit, cb, errCb)
 
 当 AI agent 需要处理 Windchill 对象但不确定其结构时，可通过以下步骤获取信息：
 
-1. **发现模型**：`wc type list` 列出所有可用类型，或 `wc type search <关键词>` 模糊搜索
+1. **发现模型**：`wc type list` 列出所有可用类型（`--limit` 控制返回数），从中挑目标类型
 2. **查看结构**：`wc type show <类名>` 获取完整字段定义、数据库映射
 3. **理解关系**：通过外键字段（`.key.classname` / `.key.id`）识别关联模型
-4. **探查数据**：`wc type data <类名> [--where ...]` 查看实际数据样例
+4. **探查数据**：`wc type data <类名> [--where-clause ...]` 查看实际数据样例
 5. **写 SQL**：知道表名和列映射后，用 `wc db query` 精确查询
 6. **调 API**：知道类名和方法后，用 `wc api call/invoke` 调用业务接口

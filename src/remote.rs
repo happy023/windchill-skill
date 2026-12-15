@@ -255,6 +255,10 @@ pub fn xconfmanager_bin(os_type: &str, wt_home: &str, bin_path: Option<&str>) ->
 }
 
 /// 把单个参数加引号，防注入。
+///
+/// 注意 Windows 分支的 `""` 转义对齐的是 PowerShell / .NET argv 解析规则，
+/// 而 CMD 对参数内双引号的语义不同；含双引号的参数在 CMD 下可能被拆解。
+/// 本函数是行为契约（对齐 Python 版），改动前先对照 golden 测试。
 pub fn sh_quote(os_type: &str, s: &str) -> String {
     if is_windows(os_type) {
         // CMD 双引号参数内用 "" 表示字面双引号；\" 不会被 CMD 识别为转义。
@@ -658,6 +662,9 @@ pub fn mkdir_cmd(os_type: &str, path: &str) -> String {
 }
 
 /// 写入一个小文本文件（覆盖）。content 只能是简单内容（如 hash），不做复杂转义。
+///
+/// Windows 分支直接拼 `echo {content}>"{path}"`：调用方不得传入含 `&` `|` `>` `<` 等
+/// CMD 元字符的内容（当前唯一调用场景是 64 位十六进制 hash）。
 pub fn write_file_cmd(os_type: &str, path: &str, content: &str) -> String {
     if is_windows(os_type) {
         format!("echo {content}>\"{path}\"")

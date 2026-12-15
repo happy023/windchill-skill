@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 
 use crate::config::Profile;
 use crate::error::WcError;
+use crate::output::truncate_chars;
 use crate::ssh::decode_output;
 
 pub const DEFAULT_SERVLET_PORT: u16 = 8080;
@@ -544,7 +545,7 @@ pub fn parse_token_body(body: &[u8]) -> Result<BTreeMap<String, String>, RestErr
         }
         return Err(RestError(format!(
             "token 响应不是对象: {}",
-            &text[..text.len().min(200)]
+            truncate_chars(&text, 200)
         )));
     }
     // form-encoded
@@ -559,7 +560,7 @@ pub fn parse_token_body(body: &[u8]) -> Result<BTreeMap<String, String>, RestErr
     if pairs.is_empty() {
         return Err(RestError(format!(
             "无法解析 token 响应: {}",
-            &text[..text.len().min(200)]
+            truncate_chars(&text, 200)
         )));
     }
     Ok(pairs.into_iter().collect())
@@ -632,11 +633,16 @@ pub fn fetch_token(
 }
 
 /// token 只给头尾片段，避免把凭据写进日志。
+///
+/// 按字符而非字节切分，token 含非 ASCII 字符时不会在边界处 panic。
 pub fn token_preview(token: &str) -> String {
-    if token.len() <= 12 {
+    let chars: Vec<char> = token.chars().collect();
+    if chars.len() <= 12 {
         return "***".to_string();
     }
-    format!("{}...{}", &token[..6], &token[token.len() - 4..])
+    let head: String = chars[..6].iter().collect();
+    let tail: String = chars[chars.len() - 4..].iter().collect();
+    format!("{head}...{tail}")
 }
 
 /// 按 Content-Type 解码响应体，返回 (parsed, kind)。
@@ -1066,6 +1072,24 @@ fn password_source(profile: &Profile, target: &RestTarget, password: Option<&str
 #[cfg(test)]
 mod response_tests {
     use super::*;
+
+    #[test]
+    fn multibyte_token_text_does_not_panic() {
+        // 中文非法响应：旧实现按字节切 200 会 panic
+        let body = format!("\"{}\"", "错".repeat(200));
+        let err = parse_token_body(body.as_bytes()).unwrap_err();
+        assert!(err.0.starts_with("token 响应不是对象:"));
+
+        // token 含多字节字符时按字符切首 6 / 尾 4
+        let zh = "错".repeat(20);
+        assert_eq!(
+            token_preview(&zh),
+            format!("{}...{}", "错".repeat(6), "错".repeat(4))
+        );
+        // ≤ 12 字符整体打码
+        assert_eq!(token_preview("short"), "***");
+        assert_eq!(token_preview(&"错".repeat(12)), "***");
+    }
 
     #[test]
     fn response_read_failure_and_overflow_are_errors() {

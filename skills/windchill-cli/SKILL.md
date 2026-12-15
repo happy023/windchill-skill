@@ -64,6 +64,7 @@ complements: [windchill-ext]
    `~/.windchill-skill/config.yaml`。
    - SSH：`wc --ssh-password <明文> <子命令>...`
    - API 身份：`wc api call ... --as <用户> --password <明文> --yes`
+   - profile 名：文档一律写占位名 `lab`（不代表真实机器名）；真机调用前同样向用户确认当前 profile 名。
 4. `wc db` 按数据库类型在**编译期**启用 feature：`cargo build --release --features oracle`
    （或 `oracle,mssql`）；未启用时 `wc db` 返回明确提示。Oracle 11g / 缺驱动等
    特殊配置见「常见错误处理」。
@@ -103,7 +104,8 @@ Windchill 现网多数跑在**虚拟机**上：关机 / 休眠 / 未连 VPN 时�
   `1` 执行失败（远端命令出错、连接失败等）；`wc shell` 透传远端退出码。
 - **profile 选择**：多数命令支持 `--profile/-p <name>`，缺省用 current profile
   （`wc profile list` 查看）。`-p` / `--profile` 挂在**子命令**上（如
-  `wc type show -p 161 <类名>`），不要写在全局 `wc --profile`。
+  `wc type show -p lab <类名>`），不要写在全局 `wc --profile`。`lab` 只是文档
+  占位名：真机执行前向用户确认当前 profile 名。
 - **超时**：远端命令普遍有默认超时；`api call` / `api invoke` / `test run` 可用 `--timeout`
   调整（默认 300s），`db query` 默认 60s。连通超时见上节——**勿靠加长 timeout 硬等 VM**。
 

@@ -465,6 +465,8 @@ impl Channel for SshChannel {
     fn exec(&self, command: &str, timeout_secs: Option<u64>) -> ExecResult {
         trace_remote("exec", command);
         let handle = Arc::clone(&self.handle);
+        // 出错/超时时要把命令回显到 stderr，故留一份脱敏前的原文
+        let cmd_for_error = command.to_string();
         let command = command.to_string();
 
         let fut = async move {
@@ -510,9 +512,20 @@ impl Channel for SshChannel {
 
         match result {
             Ok(Ok(r)) => r,
-            Ok(Err(_)) | Err(_) => ExecResult {
+            // 通道/协议失败与超时不再吞成空输出：把原因写进 stderr，
+            // 否则调用方与 agent 只能看到 exit_code=-1 + 空输出，无从排查。
+            Ok(Err(e)) => ExecResult {
                 stdout: String::new(),
-                stderr: String::new(),
+                stderr: format!("远端命令执行失败: {e}"),
+                exit_code: -1,
+            },
+            Err(_) => ExecResult {
+                stdout: String::new(),
+                stderr: format!(
+                    "远端命令执行超时（{}s）: {}",
+                    timeout_secs.unwrap_or(0),
+                    redact_remote_command(&cmd_for_error)
+                ),
                 exit_code: -1,
             },
         }

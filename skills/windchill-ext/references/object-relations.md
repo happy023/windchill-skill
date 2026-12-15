@@ -111,7 +111,7 @@ Describe 钉 Iteration：说明内容与**某一版**文档绑定。
 | `MPMOperationToPartLink` | `MPMOperationHolder` | `WTPartMaster` | Iter → Master |
 | `MPMOperationToOperatedPartLink` | `MPMOperationHolder` | `WTPartMaster` | Iter → Master |
 | `MPMOperationToWorkCenterLink` | `MPMOperation` | `MPMWorkCenterMaster` | Iter → Master |
-| `MPMOperationToConsumableLink` | `MPMOperation` | `MPMConsumableResourceMaster` | Iter → Master |
+| `MPMOperationToConsumableLink` | `MPMOperation` | 三种具体资源 Master：`MPMToolingMaster` / `MPMSkillMaster` / `MPMProcessMaterialMaster` | Iter → Master（无统一抽象 Master 类） |
 | `MPMDocumentReferenceLink` | `MPMDocumentManageable` | `WTDocumentMaster` | Iter → Master |
 | `MPMDocumentDescribeLink` | `MPMDocumentManageable`（describes） | `WTDocument`（describedBy） | Iter → Iter |
 | `WTPartUsageLink` | 父 `WTPart` | `WTPartMaster` | Iter → Master（`IteratedUsageLink`） |

@@ -118,10 +118,10 @@ wc publish <路径...> --yes                                            # 上述
 
 - `--yes` = 「我确认此操作安全」；protected profile 还需 `--force`。被护栏拦截时向用户说明后重试，**不要用 `wc shell` 拼等价命令绕过**。
 - DB 通道物理只读；改数据走 `wc api call` / `wc api invoke`（Java API 通道，带缓存/事件/审计）。
-- 凭据只走 keyring / `WC_SSH_PASSWORD` / `WC_API_PASSWORD`，禁止在命令行与文档里写明文。
+- 凭据由用户在对话中提供，用命令行**当次传入**（SSH：`wc --ssh-password <明文> ...`；API：`--as <用户> --password <明文>`）；不读环境变量、不落盘，也不要求用户把密码写进配置文件。
 - `wc` 失败默认视为 CLI/环境问题：把 JSON `error` 报给用户后停，不要换参数猜着重试。
 
-**拉取离线帮助中心（WHC）**——本仓 `wc_en/` 这类正文在服务器上位于独立 WHC WebApp 的 `WEB-INF/volume/*.zip`，不在 `codebase/`：
+**拉取离线帮助中心（WHC）**——帮助正文（如 `wc_en.zip` 里的 HTML）在服务器上位于独立 WHC WebApp 的 `WEB-INF/volume/*.zip`，不在 `codebase/`：
 
 ```bash
 wc shell "type tomcat\conf\Catalina\localhost\Windchill-WHC.xml"   # 先定位 docBase

@@ -110,7 +110,7 @@ Restarting a protected environment also requires `--force`.
 
 ### Output for scripts and agents
 
-The CLI writes JSON results to stdout. On failure it writes JSON such as `{"error":"..."}` to stderr and exits with a nonzero status. Exit code 2 indicates a guardrail check blocked the operation. Use `--pretty` for indented JSON.
+The CLI writes JSON results to stdout. On failure it writes JSON such as `{"error":"..."}` to stderr and exits with a nonzero status. Exit code 2 indicates a guardrail check blocked the operation. Results are already indented JSON; use `--pretty` to switch to colored, human-readable output.
 
 See the [command reference](docs/commands.md) for usage, remote operations, and verification steps.
 

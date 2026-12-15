@@ -93,6 +93,20 @@ MPMOperation（工序）
 
 部件挂工艺计划用 `MPMPartToProcessPlanLink`，属 **双 Iteration** 例外（不是 Usage）；检入后须刷最新，见 [object-relations.md](object-relations.md)。
 
+## 分配 link（工序 → 部件 / 资源）
+
+工序到部件、工作中心、耗用资源走的是**分配 link**，不是 Usage，也不是 Structure 树的一部分：
+
+| Link | roleA（Iter） | roleB（Master） | 用途 |
+|------|---------------|-----------------|------|
+| `MPMOperationToPartLink` | 工序 | `WTPartMaster` | 分配部件 |
+| `MPMOperationToOperatedPartLink` | 工序 | `WTPartMaster` | 加工件 / 非耗用部件 |
+| `MPMOperationToWorkCenterLink` | 工序 | `MPMWorkCenterMaster` | 工作中心 |
+| `MPMOperationToConsumableLink` | 工序 | **三种具体资源 Master**：`MPMToolingMaster` / `MPMSkillMaster` / `MPMProcessMaterialMaster` | 耗用资源 |
+
+- **耗用资源在存储层没有统一抽象 Master**：`ToConsumable` 的 roleB 类名键落三种具体资源 Master，不是抽象的 `MPMConsumableResourceMaster`（后者只在模型/属性配置文件里作抽象名出现，如 `operationModel.properties`）。读 `ToConsumable` 时按具体类判刀具量具 / 技能 / 辅料，不要假定单一资源类型。
+- **分配 link 的父类**：已核 `MPMOperationToPartLink` 走 `MPMOperationRefLinkQuantity`（MPM 带数量中间基类，**不是直接** `ObjectToObjectLink`）；其余三类推断同族（未逐类核）。写通用代码时不要捕 `ObjectToObjectLink` 的强假设去区分分配关系。
+
 ## 检出联动（首选项）
 
 现场可配置：检出**工序（操作）**时是否连带检出**工艺计划**。排障「一检出工序计划也被检出」时先查相关首选项，勿默认当成代码强制行为。
@@ -100,6 +114,7 @@ MPMOperation（工序）
 ## 操作列表排序与行定位
 
 - 处理 `MPMOperation` 列表时，标号常在**操作使用/关系**上（如 0010、0020、0030）；列表宜按该标号排序。
+  - 数据库侧列名：`MPMOPERATIONUSAGELINK.OPERATIONLABEL`（WC10.2 实测样本 0010/0020/0022）。该表另有 `EXPRESSION`、`UNIQUEIDENTIFIER` 列，语义未确认，勿臆测用途。
 - 改/删/定位业务行：伪唯一键（如毫秒时间戳）会撞车；优先完整 **OID** + 平台按 OID 取对象。排序可用数字主键；伪唯一键仅作模型必填字段时勿当定位键。
 
 ## 资源结构（浅层，非任意深）
@@ -114,6 +129,8 @@ MPMPlant（分厂）
 
 - 按已知层数逐层 `StructHelper.navigateUsesToIteration`（或批量 navigate → `Map父→子列表`），**不要**任意深度 BFS/递归。
 - 个别现场多/少一层组，仍属固定层数：确认后写死次数，不要上通用图搜索。
+- **存储层**：资源树与部件 BOM **共用 `WTPARTUSAGELINK`**（Iter → Master，roleA/roleB 用具体资源类名键：`MPMPlant` / `MPMResourceGroup` / `MPMTooling` / `MPMSkill` / `MPMProcessMaterial` / `MPMWorkCenter`）。按 SQL 查资源结构时不要只按「父是 WTPart」过滤，要用两端类名键区分部件行与资源行。
+- **层级不是硬保证**：WC10.2 实测除常见 `Plant → Group → 资源` 外，还存在**跨层直挂**（Plant → Skill）和**组嵌套**（Group → Group），以及技能层级（Skill → Skill 向下挂 Skill）。所以「固定 3 层」只能当默认心智模型，先按当前库实际的 roleA/roleB 类名组合确认合法父子关系，再写死导航层数。
 - 技能/人员类资源应挂 **`MPMSkill`**，勿挂 `MPMTooling`（否则 `TypeHelper.newInstance` 等易类型参考为空）。工作中心是否用 OOTB `MPMWorkCenter` 或以 SoftType 挂 `MPMTooling`，**以项目类型定义为准**。
 - IBA：先按层剪枝再读；批量读优先现有稳定封装，勿为省几次 IBA 另起 StringValue SQL（除非仓内无封装且规格允许）。
 

@@ -8,6 +8,16 @@ use serde_json::Value;
 
 use crate::error::WcError;
 
+/// 按**字符**截取前缀（不是字节），避免多字节 UTF-8 在字节边界上 panic。
+///
+/// 超过 `max_chars` 个字符时截断到该长度，否则原样返回。
+pub fn truncate_chars(text: &str, max_chars: usize) -> String {
+    match text.char_indices().nth(max_chars) {
+        Some((offset, _)) => text[..offset].to_string(),
+        None => text.to_string(),
+    }
+}
+
 /// 成功结果输出：默认 JSON（indent=2）；pretty 时人读渲染。
 pub fn emit(data: &Value, pretty: bool) {
     if pretty {
@@ -32,4 +42,21 @@ pub fn print_fail(err: &WcError) {
         "{}",
         serde_json::to_string(&payload).unwrap_or_default()
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::truncate_chars;
+
+    #[test]
+    fn truncate_chars_is_multibyte_safe() {
+        assert_eq!(truncate_chars("abcdef", 3), "abc");
+        assert_eq!(truncate_chars("abc", 3), "abc");
+        assert_eq!(truncate_chars("abcdef", 0), "");
+        // 每个汉字 3 字节：按字节切片在 200 处会 panic，按字符截断不会
+        let zh = "错".repeat(300);
+        let cut = truncate_chars(&zh, 200);
+        assert_eq!(cut.chars().count(), 200);
+        assert_eq!(truncate_chars("中a文", 2), "中a");
+    }
 }
